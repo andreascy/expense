@@ -190,6 +190,9 @@ function initSqlite(PDO $pdo): void
         );
     ");
 
+    require_once __DIR__ . '/../includes/books_schema.php';
+    initBooksSchema($pdo);
+
     // Seed default admin if no users exist
     $count = $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
     if ((int)$count === 0) {

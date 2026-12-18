@@ -21,9 +21,9 @@ if ($uri !== '/' && is_file(__DIR__ . $uri)) {
     return false;
 }
 
-// Route to index.php for root
+// The accounting overview is the home page
 if ($uri === '/') {
-    require __DIR__ . '/index.php';
+    header('Location: /accounting/index.php');
     return true;
 }
 

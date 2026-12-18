@@ -12,3 +12,6 @@ Options -Indexes
 # PHP session security
 php_value session.cookie_httponly 1
 php_value session.use_strict_mode 1
+
+# Home page: the accounting overview
+RedirectMatch 302 ^/$ /accounting/index.php

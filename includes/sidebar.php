@@ -14,45 +14,59 @@ try {
 
 $isAdmin = ($currentUser['role'] ?? '') === 'admin';
 
+$sapEnabled = true;
+try {
+    $v = getDb()->query("SELECT value FROM settings WHERE key = 'MODULE_SAP'")->fetchColumn();
+    if ($v !== false && $v !== null) $sapEnabled = $v === '1';
+} catch (Throwable $e) {}
+
 $navGroups = [
     [
-        'label' => 'Sales',
+        'key' => 'accounting', 'label' => 'Accounting', 'icon' => 'bi-journal-bookmark',
         'items' => [
-            ['id'=>'quotation', 'label'=>'Quotations',        'icon'=>'bi-file-earmark-text', 'href'=>'/pages/sales.php?type=quotation'],
-            ['id'=>'order',     'label'=>'Sales Orders',      'icon'=>'bi-bag-check',         'href'=>'/pages/sales.php?type=order'],
-            ['id'=>'invoice',   'label'=>'AR Invoices',       'icon'=>'bi-receipt',           'href'=>'/pages/sales.php?type=invoice'],
-            ['id'=>'payments',  'label'=>'Incoming Payments', 'icon'=>'bi-cash-stack',        'href'=>'/pages/payments.php'],
+            ['id'=>'acc-overview',  'label'=>'Overview',          'icon'=>'bi-speedometer2',            'href'=>'/accounting/index.php'],
+            ['id'=>'acc-sales',     'label'=>'Sales',             'icon'=>'bi-receipt',                 'href'=>'/accounting/documents.php?kind=sales'],
+            ['id'=>'acc-purchases', 'label'=>'Purchases',         'icon'=>'bi-file-earmark-arrow-down', 'href'=>'/accounting/documents.php?kind=purchases'],
+            ['id'=>'acc-banking',   'label'=>'Banking',           'icon'=>'bi-bank',                    'href'=>'/accounting/banking.php'],
+            ['id'=>'acc-contacts',  'label'=>'Contacts',          'icon'=>'bi-person-lines-fill',       'href'=>'/accounting/contacts.php'],
+            ['id'=>'acc-vat',       'label'=>'VAT',               'icon'=>'bi-percent',                 'href'=>'/accounting/vat.php'],
+            ['id'=>'acc-reports',   'label'=>'Reports',           'icon'=>'bi-bar-chart-line',          'href'=>'/accounting/reports.php'],
+            ['id'=>'acc-journals',  'label'=>'Journals',          'icon'=>'bi-journal-text',            'href'=>'/accounting/journals.php'],
+            ['id'=>'acc-accounts',  'label'=>'Chart of accounts', 'icon'=>'bi-diagram-3',               'href'=>'/accounting/accounts.php'],
         ],
     ],
     [
-        'label' => 'Finance',
+        'key' => 'payroll', 'label' => 'Payroll', 'icon' => 'bi-people', 'adminOnly' => true,
         'items' => [
-            ['id'=>'dashboard', 'label'=>'Dashboard',         'icon'=>'bi-grid-1x2',          'href'=>'/pages/dashboard.php'],
-            ['id'=>'expense',   'label'=>'Expense Entry',     'icon'=>'bi-receipt-cutoff',    'href'=>'/index.php'],
-            ['id'=>'je',        'label'=>'Journal Entry',     'icon'=>'bi-journal-text',      'href'=>'/pages/journal-entry.php'],
+            ['id'=>'pr-runs',       'label'=>'Payroll runs',      'icon'=>'bi-calendar2-check',         'href'=>'/payroll/runs.php'],
+            ['id'=>'pr-employees',  'label'=>'Employees',         'icon'=>'bi-person-badge',            'href'=>'/payroll/employees.php'],
+            ['id'=>'pr-reports',    'label'=>'Payroll reports',   'icon'=>'bi-file-earmark-spreadsheet','href'=>'/payroll/reports.php'],
         ],
     ],
     [
-        'label' => 'Inventory',
+        'key' => 'sap', 'label' => 'SAP Business One', 'icon' => 'bi-hdd-network', 'hidden' => !$sapEnabled,
         'items' => [
-            ['id'=>'items',     'label'=>'Items',             'icon'=>'bi-box-seam',          'href'=>'/pages/items.php'],
-            ['id'=>'inventory', 'label'=>'Inventory',         'icon'=>'bi-boxes',             'href'=>'/pages/inventory.php'],
+            ['id'=>'dashboard',         'label'=>'SAP dashboard',     'icon'=>'bi-grid-1x2',          'href'=>'/pages/dashboard.php'],
+            ['id'=>'expense',           'label'=>'Expense entry',     'icon'=>'bi-receipt-cutoff',    'href'=>'/index.php'],
+            ['id'=>'je',                'label'=>'Journal entry',     'icon'=>'bi-journal-plus',      'href'=>'/pages/journal-entry.php'],
+            ['id'=>'quotation',         'label'=>'Quotations',        'icon'=>'bi-file-earmark-text', 'href'=>'/pages/sales.php?type=quotation'],
+            ['id'=>'order',             'label'=>'Sales orders',      'icon'=>'bi-bag-check',         'href'=>'/pages/sales.php?type=order'],
+            ['id'=>'invoice',           'label'=>'AR invoices',       'icon'=>'bi-receipt',           'href'=>'/pages/sales.php?type=invoice'],
+            ['id'=>'payments',          'label'=>'Incoming payments', 'icon'=>'bi-cash-stack',        'href'=>'/pages/payments.php'],
+            ['id'=>'items',             'label'=>'Items',             'icon'=>'bi-box-seam',          'href'=>'/pages/items.php'],
+            ['id'=>'inventory',         'label'=>'Inventory',         'icon'=>'bi-boxes',             'href'=>'/pages/inventory.php'],
+            ['id'=>'business-partners', 'label'=>'Business partners', 'icon'=>'bi-people-fill',       'href'=>'/pages/business-partners.php'],
         ],
     ],
     [
-        'label' => 'Partners',
+        'key' => 'settings', 'label' => 'Settings', 'icon' => 'bi-gear', 'adminOnly' => true,
         'items' => [
-            ['id'=>'bp',        'label'=>'Business Partners', 'icon'=>'bi-people-fill',       'href'=>'/pages/business-partners.php'],
-        ],
-    ],
-    [
-        'label'    => 'Settings',
-        'adminOnly' => true,
-        'items'    => [
-            ['id'=>'accounts',  'label'=>'Account Setup',     'icon'=>'bi-diagram-3',         'href'=>'/pages/accounts-setup.php'],
-            ['id'=>'sap',       'label'=>'SAP Setup',         'icon'=>'bi-gear-wide',         'href'=>'/pages/sap-setup.php'],
-            ['id'=>'company',   'label'=>'Company Setup',     'icon'=>'bi-building',          'href'=>'/pages/company-setup.php'],
-            ['id'=>'users',     'label'=>'Users',             'icon'=>'bi-person-gear',       'href'=>'/pages/users.php'],
+            ['id'=>'company-setup', 'label'=>'Company',             'icon'=>'bi-building',      'href'=>'/pages/company-setup.php'],
+            ['id'=>'acc-settings',  'label'=>'Accounting & VAT',    'icon'=>'bi-sliders',       'href'=>'/accounting/settings.php'],
+            ['id'=>'pr-settings',   'label'=>'Payroll rates',       'icon'=>'bi-calculator',    'href'=>'/payroll/settings.php'],
+            ['id'=>'users',         'label'=>'Users',               'icon'=>'bi-person-gear',   'href'=>'/pages/users.php'],
+            ['id'=>'accounts',      'label'=>'SAP account setup',   'icon'=>'bi-diagram-2',     'href'=>'/pages/accounts-setup.php', 'sap' => true],
+            ['id'=>'sap',           'label'=>'SAP connection',      'icon'=>'bi-gear-wide',     'href'=>'/pages/sap-setup.php',      'sap' => true],
         ],
     ],
 ];
@@ -76,15 +90,24 @@ $navGroups = [
     <nav class="sidebar-nav">
         <?php foreach ($navGroups as $group):
             if (!empty($group['adminOnly']) && !$isAdmin) continue;
+            if (!empty($group['hidden'])) continue;
+            $items = array_filter($group['items'], fn($i) => empty($i['sap']) || $sapEnabled);
+            $hasActive = (bool)array_filter($items, fn($i) => $i['id'] === $activePage);
         ?>
-        <div class="nav-group-label"><?= htmlspecialchars($group['label']) ?></div>
-        <?php foreach ($group['items'] as $item): ?>
-        <a href="<?= $item['href'] ?>" class="nav-item <?= $activePage === $item['id'] ? 'active' : '' ?>">
-            <i class="bi <?= $item['icon'] ?> nav-icon"></i>
-            <span><?= $item['label'] ?></span>
-            <?php if ($activePage === $item['id']): ?><span class="nav-active-dot"></span><?php endif; ?>
-        </a>
-        <?php endforeach; ?>
+        <div class="nav-group<?= $hasActive ? ' has-active' : '' ?>" data-group="<?= htmlspecialchars($group['key']) ?>">
+            <button type="button" class="nav-group-toggle" aria-expanded="true">
+                <span><?= htmlspecialchars($group['label']) ?></span><i class="bi bi-chevron-down chev"></i>
+            </button>
+            <div class="nav-group-items">
+            <?php foreach ($items as $item): ?>
+            <a href="<?= htmlspecialchars($item['href']) ?>" class="nav-item <?= $activePage === $item['id'] ? 'active' : '' ?>">
+                <i class="bi <?= $item['icon'] ?> nav-icon"></i>
+                <span><?= htmlspecialchars($item['label']) ?></span>
+                <?php if ($activePage === $item['id']): ?><span class="nav-active-dot"></span><?php endif; ?>
+            </a>
+            <?php endforeach; ?>
+            </div>
+        </div>
         <?php endforeach; ?>
     </nav>
 

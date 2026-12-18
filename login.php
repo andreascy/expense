@@ -1,6 +1,6 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
-if (!empty($_SESSION['user'])) { header('Location: /index.php'); exit; }
+if (!empty($_SESSION['user'])) { header('Location: /accounting/index.php'); exit; }
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -83,7 +83,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
         });
         const data = await res.json();
         if (data.success) {
-            window.location.href = '/index.php';
+            window.location.href = '/accounting/index.php';
         } else {
             err.textContent = data.error || 'Login failed.';
             err.style.display = 'block';
