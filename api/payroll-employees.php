@@ -15,7 +15,8 @@ $pdo = getDb();
 const EMP_TEXT = ['code', 'first_name', 'last_name', 'id_number', 'tic', 'si_number', 'birth_date', 'email', 'phone', 'address',
                   'iban', 'bank_name', 'position', 'department', 'start_date', 'end_date', 'tax_exemption', 'notes'];
 const EMP_NUM  = ['basic_salary', 'fixed_allowance', 'pf_employee_pct', 'pf_employer_pct', 'life_insurance_annual',
-                  'other_annual_deductions', 'opening_gross', 'opening_tax', 'opening_contribs'];
+                  'other_annual_deductions', 'td59_children', 'td59_housing', 'td59_green',
+                  'opening_gross', 'opening_tax', 'opening_contribs'];
 
 if (req_method() === 'GET') {
     $year = (int)($_GET['year'] ?? date('Y'));
@@ -55,6 +56,7 @@ if (req_method() === 'POST') {
     if ($d['end_date'] !== '' && (!valid_date($d['end_date']) || $d['end_date'] < $d['start_date'])) throw new UserError('The leaving date must be a valid date after the start date.');
     if ($d['birth_date'] !== '' && !valid_date($d['birth_date'])) throw new UserError('Birth date is not a valid date.');
     if (!in_array($d['tax_exemption'], ['none', '20', '50'], true)) $d['tax_exemption'] = 'none';
+    foreach (['td59_children', 'td59_housing', 'td59_green'] as $f) if ($d[$f] > 100000) throw new UserError('T.D.59 deductions look too large; enter annual amounts in euro.');
     foreach (['pf_employee_pct', 'pf_employer_pct'] as $f) if ($d[$f] > 100) throw new UserError('Provident fund percentages must be 0–100.');
     $d['iban'] = strtoupper(preg_replace('/\s+/', '', $d['iban']));
     if ($d['iban'] !== '' && !preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/', $d['iban'])) throw new UserError('The IBAN does not look valid.');

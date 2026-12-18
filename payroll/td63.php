@@ -11,6 +11,7 @@ if (($_SESSION['user']['role'] ?? '') !== 'admin') { http_response_code(403); ex
 
 $pdo = getDb();
 $year = (int)($_GET['year'] ?? date('Y'));
+$yearParams = payroll()->params($year)['params'];
 $rows = payroll()->annual($year, !empty($_GET['employee']) ? (int)$_GET['employee'] : null);
 $s = $pdo->query("SELECT key, value FROM settings WHERE key IN ('APP_COMPANY','COMPANY_ADDRESS','PAYROLL_EMPLOYER_SI_NO','PAYROLL_EMPLOYER_TIC','ACC_TIC','ACC_REG_NUMBER')")->fetchAll(PDO::FETCH_KEY_PAIR);
 $employerTic = ($s['PAYROLL_EMPLOYER_TIC'] ?? '') ?: ($s['ACC_TIC'] ?? '');
@@ -77,6 +78,9 @@ $d = fn($v) => $v ? date('d/m/Y', strtotime($v)) : '';
     <tr><td>GESY contributions (employee)</td><td class="r"><?= $m($r['gesy_employee']) ?></td></tr>
     <tr><td>Provident fund contributions (employee)</td><td class="r"><?= $m($r['pf_employee']) ?></td></tr>
     <tr><td>Life insurance premiums declared</td><td class="r"><?= $m($r['life_insurance_annual']) ?></td></tr>
+    <?php $td59 = CyprusPayroll::reformDeductions($r, $yearParams)['total']; if ($td59 > 0): ?>
+    <tr><td>Deductions declared on T.D.59 (children, housing, green)</td><td class="r"><?= $m($td59) ?></td></tr>
+    <?php endif; ?>
     <tr><td>First-employment exemption applied</td><td class="r"><?= $r['tax_exemption'] === 'none' ? 'None' : $h($r['tax_exemption']) . '%' ?></td></tr>
     <tr class="t"><td>Income tax deducted (PAYE)</td><td class="r"><?= $m($r['income_tax']) ?></td></tr>
   </table>

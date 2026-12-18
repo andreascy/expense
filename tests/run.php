@@ -216,7 +216,8 @@ function actualAnnualTax(array $p, array $ytd, array $emp): float
 {
     $ex = match ($emp['tax_exemption']) { '20' => min($ytd['gross'] * .2, $p['exemption_20_cap']), '50' => $ytd['gross'] * .5, default => 0 };
     $ded = min($ytd['contribs'] + $emp['life_insurance_annual'], ($ytd['gross'] - $ex) * $p['contrib_cap_pct'] / 100);
-    return CyprusPayroll::bandTax(max(0, $ytd['gross'] - $ex - $ded - $emp['other_annual_deductions']), $p['tax_bands']);
+    $reform = CyprusPayroll::reformDeductions($emp, $p)['total'];
+    return CyprusPayroll::bandTax(max(0, $ytd['gross'] - $ex - $ded - $emp['other_annual_deductions'] - $reform), $p['tax_bands']);
 }
 
 // Full year at a flat salary: withholding equals the actual annual liability
@@ -231,12 +232,41 @@ eq('raise year PAYE trues up', $y['tax'], actualAnnualTax($p2026, $y, $emp), 0.0
 // High earner with 50% exemption, SI ceiling applies
 $hi = ['basic_salary' => 10000, 'thirteenth_salary' => 0, 'tax_exemption' => '50'] + $emp;
 $r = $calc->calculate($hi, ['basic' => 10000], ['year' => 2026, 'month' => 1, 'run_type' => 'regular']);
-eq('SI capped at monthly ceiling', $r['si_insurable'], 5551);
-eq('SI employee on ceiling', $r['si_employee'], 488.49);
+eq('SI capped at monthly ceiling', $r['si_insurable'], 5742);
+eq('SI employee on ceiling', $r['si_employee'], 505.30);
 eq('SCF not capped', $r['scf'], 200);
 $y = simulateYear($calc, $hi, 2026, fn($m) => 10000);
 eq('50% exemption year trues up', $y['tax'], actualAnnualTax($p2026, $y, $hi), 0.02);
-eq('50% exemption annual tax', actualAnnualTax($p2026, $y, $hi), 7187.44);
+eq('50% exemption annual tax', actualAnnualTax($p2026, $y, $hi), 7126.92);
+
+// Statutory figures per year
+$p2025 = defaultPayrollParams(2025); $p2027 = defaultPayrollParams(2027);
+eq('2025 SI ceiling', $p2025['si_monthly_ceiling'], 5551);
+eq('2026 SI ceiling', $p2026['si_monthly_ceiling'], 5742);
+eq('2027 SI ceiling', $p2027['si_monthly_ceiling'], 6084);
+eq('2026 nothing left to confirm', $p2026['verify'], []);
+eq('2027 keeps the reform bands', $p2027['tax_bands'], $p2026['tax_bands']);
+eq('2026 tax-free band', $p2026['tax_bands'][0][0], 22000);
+
+// 2026 reform deductions declared on T.D.59
+eq('child deduction 1 child', CyprusPayroll::childDeduction(1, $p2026), 1000);
+eq('child deduction 3 children', CyprusPayroll::childDeduction(3, $p2026), 3750);
+eq('child deduction 4 children', CyprusPayroll::childDeduction(4, $p2026), 5250);
+eq('no child deduction before 2026', CyprusPayroll::childDeduction(2, $p2025), 0);
+$td = ['td59_children' => 2250, 'td59_housing' => 2500, 'td59_green' => 1200] + $emp;
+$rd = CyprusPayroll::reformDeductions($td, $p2026);
+eq('housing capped', $rd['housing'], 2000);
+eq('green capped', $rd['green'], 1000);
+eq('reform total', $rd['total'], 5250);
+eq('no reform deductions in 2025', CyprusPayroll::reformDeductions($td, $p2025)['total'], 0);
+$tdEmp = ['td59_children' => 2250, 'td59_housing' => 2500] + $emp;
+$y = simulateYear($calc, $tdEmp, 2026, fn($m) => 3000);
+eq('T.D.59 year PAYE trues up', $y['tax'], actualAnnualTax($p2026, $y, $tdEmp), 0.02);
+eq('T.D.59 annual tax', actualAnnualTax($p2026, $y, $tdEmp), 1656.90);
+$yNo = simulateYear($calc, $emp, 2026, fn($m) => 3000);
+eq('without T.D.59 annual tax', $yNo['tax'], 2633.63, 0.02);
+$r = $calc->calculate($tdEmp, ['basic' => 3000], ['year' => 2026, 'month' => 1, 'run_type' => 'regular']);
+eq('breakdown shows housing deduction', $r['calc']['housing_deduction'], 2000);
 
 // Joiner on 16 June: June pro-rated 15/30, 13th salary pro-rated
 $joiner = ['start_date' => '2026-06-16'] + $emp;
@@ -326,10 +356,35 @@ eq('SI payable left = February only', Ledger::r2(($bal['2210']['credit'] ?? 0) -
 
 // 13th salary run and parameter fallback
 $p = $S->params(2031);
-eq('fallback to latest saved year', $p['source_year'], 2026);
-eq('fallback warns', str_contains($p['warning'], '2026'), true);
+eq('fallback to latest saved year', $p['source_year'], 2027);
+eq('fallback warns', str_contains($p['warning'], '2027'), true);
 $an = $S->annual(2026, $e1);
 eq('annual gross two months', $an[0]['gross'], 6500);
+
+// Upgrading a version 1 database
+$old = freshDb();
+foreach (['td59_children', 'td59_housing', 'td59_green'] as $c) $old->exec("ALTER TABLE pr_employees DROP COLUMN $c");
+$v1 = defaultPayrollParams(2026);
+unset($v1['child_deduction'], $v1['housing_deduction_cap'], $v1['green_deduction_cap']);
+$v1['si_monthly_ceiling'] = 5551.0; $v1['verify'] = ['si_monthly_ceiling'];
+$old->prepare('UPDATE pr_years SET params_json = ? WHERE year = 2026')->execute([json_encode($v1)]);
+$old->exec('DELETE FROM pr_years WHERE year = 2027');
+$old->exec('PRAGMA user_version = 1');
+initBooksSchema($old);
+$cols = $old->query('PRAGMA table_info(pr_employees)')->fetchAll(PDO::FETCH_COLUMN, 1);
+eq('upgrade adds T.D.59 columns', in_array('td59_housing', $cols, true), true);
+$up = json_decode($old->query('SELECT params_json FROM pr_years WHERE year = 2026')->fetchColumn(), true);
+eq('upgrade corrects 2026 ceiling', $up['si_monthly_ceiling'], 5742);
+eq('upgrade clears the flag', $up['verify'], []);
+eq('upgrade adds housing cap', $up['housing_deduction_cap'], 2000);
+eq('upgrade adds 2027', (int)$old->query('SELECT COUNT(*) FROM pr_years WHERE year = 2027')->fetchColumn(), 1);
+$old2 = freshDb();
+$v1['si_monthly_ceiling'] = 5600.0;
+$old2->prepare('UPDATE pr_years SET params_json = ? WHERE year = 2026')->execute([json_encode($v1)]);
+$old2->exec('PRAGMA user_version = 1');
+initBooksSchema($old2);
+$up2 = json_decode($old2->query('SELECT params_json FROM pr_years WHERE year = 2026')->fetchColumn(), true);
+eq('upgrade keeps a figure the user changed', $up2['si_monthly_ceiling'], 5600);
 
 echo "\n$passes passed, $fails failed\n";
 exit($fails ? 1 : 0);

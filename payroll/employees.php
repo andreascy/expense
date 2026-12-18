@@ -54,7 +54,17 @@ page_open('Employees', 'Staff, salaries and tax details', 'pr-employees',
             <option value="none">None</option><option value="20">20% (capped)</option><option value="50">50% (high earners)</option></select>
             <div class="form-text">For people taking up employment in Cyprus who were resident abroad before. Check eligibility.</div></div>
         <div class="col-md-6"><label class="form-label">Life insurance premiums per year</label><input type="number" step="0.01" min="0" class="form-control num" name="life_insurance_annual"><div class="form-text">Counts towards the contributions deduction (capped at 1/5 of income).</div></div>
-        <div class="col-md-6"><label class="form-label">Other annual deductions claimed</label><input type="number" step="0.01" min="0" class="form-control num" name="other_annual_deductions"><div class="form-text">Other allowances the employee has declared to you, e.g. on form TD59.</div></div>
+        <div class="col-md-6"><label class="form-label">Other annual deductions claimed</label><input type="number" step="0.01" min="0" class="form-control num" name="other_annual_deductions"><div class="form-text">Any other allowable deduction the employee has declared to you.</div></div>
+        <div class="col-12 section-title">Form T.D.59 — 2026 reform deductions (annual amounts)</div>
+        <div class="col-12"><div class="d-flex flex-wrap gap-2 align-items-end">
+          <div><label class="form-label">Children</label><input type="number" min="0" max="15" step="1" class="form-control num" id="eKids" style="width:90px"></div>
+          <div><label class="form-label">Share claimed</label><select class="form-select" id="eKidsShare" style="width:auto"><option value="100">All of it</option><option value="50">Half (shared with the other parent)</option></select></div>
+          <button type="button" class="btn btn-outline-primary btn-sm mb-1" id="eKidsCalc"><i class="bi bi-calculator"></i>Work out child deduction</button>
+        </div></div>
+        <div class="col-md-4"><label class="form-label">Child deduction</label><input type="number" step="0.01" min="0" class="form-control num" name="td59_children"></div>
+        <div class="col-md-4"><label class="form-label">Housing loan interest or rent</label><input type="number" step="0.01" min="0" class="form-control num" name="td59_housing"><div class="form-text">Main residence in Cyprus; one of the two. Capped per year (Payroll rates).</div></div>
+        <div class="col-md-4"><label class="form-label">Green upgrades</label><input type="number" step="0.01" min="0" class="form-control num" name="td59_green"><div class="form-text">Energy upgrades, renewables, EV. Capped per year.</div></div>
+        <div class="col-12 form-text mt-0">Only enter what the employee has declared on T.D.59; they confirm the family-income limit there. These reduce PAYE from the next run, from 2026 onwards.</div>
       </div></div>
       <div class="tab-pane fade" id="tOpen"><div class="row g-3">
         <div class="col-12"><div class="notice info"><i class="bi bi-info-circle"></i>If the employee was paid earlier this tax year outside LumenBooks (by you before switching systems, or by a previous employer), enter those totals so PAYE is calculated correctly for the year.</div></div>
@@ -74,6 +84,17 @@ page_open('Employees', 'Staff, salaries and tax details', 'pr-employees',
 page_close(['/assets/js/books.js'], <<<'HTML'
 <script>
 const form = document.getElementById('eForm'), mE = new bootstrap.Modal(document.getElementById('mEmp'));
+let yearRates = null;
+document.getElementById('eKidsCalc').addEventListener('click', async () => {
+    try {
+        yearRates = yearRates || (await apiFetch('/api/payroll-settings.php?year=' + LBX.today.slice(0, 4))).params;
+        const amounts = yearRates.child_deduction || [];
+        if (!amounts.length) { showToast('No child deduction amounts are set for this year in Payroll rates.', 'error'); return; }
+        const n = Math.max(0, parseInt(document.getElementById('eKids').value || '0', 10));
+        let sum = 0; for (let i = 0; i < n; i++) sum += Number(amounts[Math.min(i, amounts.length - 1)]);
+        form.td59_children.value = r2(sum * Number(document.getElementById('eKidsShare').value) / 100).toFixed(2);
+    } catch (err) { showToast(err.message, 'error'); }
+});
 let list = [], nextCode = 'E001', timer;
 async function load() {
     try {

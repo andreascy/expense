@@ -1,0 +1,12 @@
+{
+  // GitHub Codespaces: starts LumenBooks (SQLite + SAP mock) and opens port 8000.
+  // If the page does not open, run `bash start.sh` in the terminal.
+  "name": "LumenBooks",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "LumenBooks", "onAutoForward": "openBrowser" },
+    "50001": { "label": "SAP mock", "onAutoForward": "silent" }
+  },
+  "postStartCommand": "nohup bash -c 'bash start.sh &' > /tmp/lumenbooks.log 2>&1"
+}

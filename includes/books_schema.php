@@ -4,7 +4,7 @@
  * Runs once per schema version (tracked with PRAGMA user_version).
  */
 
-const BOOKS_SCHEMA_VERSION = 1;
+const BOOKS_SCHEMA_VERSION = 2;
 
 function initBooksSchema(PDO $pdo): void
 {
@@ -176,7 +176,10 @@ function initBooksSchema(PDO $pdo): void
             pf_employee_pct         REAL    NOT NULL DEFAULT 0,    -- provident fund, % of basic
             pf_employer_pct         REAL    NOT NULL DEFAULT 0,
             life_insurance_annual   REAL    NOT NULL DEFAULT 0,
-            other_annual_deductions REAL    NOT NULL DEFAULT 0,    -- deductions declared by the employee (e.g. TD59)
+            other_annual_deductions REAL    NOT NULL DEFAULT 0,    -- other deductions declared by the employee
+            td59_children           REAL    NOT NULL DEFAULT 0,    -- 2026 reform: child deduction claimed on T.D.59 (EUR/year)
+            td59_housing            REAL    NOT NULL DEFAULT 0,    -- 2026 reform: main-residence loan interest or rent (EUR/year)
+            td59_green              REAL    NOT NULL DEFAULT 0,    -- 2026 reform: energy upgrades / EV (EUR/year)
             tax_exemption           TEXT    NOT NULL DEFAULT 'none', -- none | 20 | 50
             opening_year            INTEGER,
             opening_gross           REAL    NOT NULL DEFAULT 0,    -- YTD figures from before this system
@@ -242,12 +245,36 @@ function initBooksSchema(PDO $pdo): void
         );
     ");
 
+    migrateBooksSchema($pdo, $current);
     seedChartOfAccounts($pdo);
     seedTaxCodes($pdo);
     seedPayrollYears($pdo);
     seedBooksSettings($pdo);
 
     $pdo->exec('PRAGMA user_version = ' . BOOKS_SCHEMA_VERSION);
+}
+
+/** Upgrades databases created by an earlier schema version. */
+function migrateBooksSchema(PDO $pdo, int $from): void
+{
+    $cols = $pdo->query('PRAGMA table_info(pr_employees)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    foreach (['td59_children', 'td59_housing', 'td59_green'] as $c) {
+        if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE pr_employees ADD COLUMN $c REAL NOT NULL DEFAULT 0");
+    }
+    if ($from === 1) {
+        // Version 1 seeded 2026 with the 2025 SI ceiling as a placeholder. Correct it
+        // unless the user has already confirmed or changed the figure.
+        $row = $pdo->query('SELECT params_json FROM pr_years WHERE year = 2026')->fetchColumn();
+        if ($row) {
+            $p = json_decode($row, true) ?: [];
+            if ((float)($p['si_monthly_ceiling'] ?? 0) === 5551.0 && in_array('si_monthly_ceiling', $p['verify'] ?? [], true)) {
+                $p['si_monthly_ceiling'] = 5742.00;
+                $p['verify'] = array_values(array_diff($p['verify'], ['si_monthly_ceiling']));
+            }
+            $p += array_intersect_key(defaultPayrollParams(2026), array_flip(['child_deduction', 'housing_deduction_cap', 'green_deduction_cap']));
+            $pdo->prepare('UPDATE pr_years SET params_json = ? WHERE year = 2026')->execute([json_encode($p)]);
+        }
+    }
 }
 
 /** A Cyprus SME chart of accounts. system_key marks accounts used by automatic postings. */
@@ -385,7 +412,8 @@ function defaultPayrollParams(int $year): array
     $common = [
         'si_employee_pct'           => 8.8,
         'si_employer_pct'           => 8.8,
-        'si_monthly_ceiling'        => 5551.00,
+        // Maximum insurable earnings (monthly-paid employees), set each January by the SI Services
+        'si_monthly_ceiling'        => match (true) { $year <= 2025 => 5551.00, $year === 2026 => 5742.00, default => 6084.00 },
         'gesy_employee_pct'         => 2.65,
         'gesy_employer_pct'         => 2.90,
         'gesy_annual_cap'           => 180000,
@@ -400,20 +428,26 @@ function defaultPayrollParams(int $year): array
     if ($year <= 2025) {
         return $common + [
             'tax_bands' => [[19500, 0], [28000, 20], [36300, 25], [60000, 30], [null, 35]],
+            'child_deduction' => [], 'housing_deduction_cap' => 0, 'green_deduction_cap' => 0,
             'verify'    => [],
         ];
     }
     return $common + [
         // Tax reform effective 1 January 2026
         'tax_bands' => [[22000, 0], [32000, 20], [42000, 25], [72000, 30], [null, 35]],
-        'verify'    => ['si_monthly_ceiling'],
+        // Deductions an employee can claim through PAYE on form T.D.59. Child amounts are for the
+        // 1st, 2nd and 3rd-and-later child; they are only a helper, the declared amount is used.
+        'child_deduction'       => [1000, 1250, 1500],
+        'housing_deduction_cap' => 2000,
+        'green_deduction_cap'   => 1000,
+        'verify'    => [],
     ];
 }
 
 function seedPayrollYears(PDO $pdo): void
 {
     $st = $pdo->prepare('INSERT OR IGNORE INTO pr_years (year, params_json) VALUES (?, ?)');
-    foreach ([2025, 2026] as $y) $st->execute([$y, json_encode(defaultPayrollParams($y))]);
+    foreach ([2025, 2026, 2027] as $y) $st->execute([$y, json_encode(defaultPayrollParams($y))]);
 }
 
 function seedBooksSettings(PDO $pdo): void

@@ -32,6 +32,13 @@ page_open('Payroll rates', 'Cyprus contribution rates and income tax bands per t
             <table class="data-table" style="max-width:520px"><thead><tr><th>Taxable income from</th><th>up to</th><th class="num">Rate %</th><th></th></tr></thead><tbody id="bands"></tbody></table>
             <button type="button" class="btn btn-xs btn-outline-primary mt-2" id="bAdd"><i class="bi bi-plus-lg"></i>Add band</button>
           </div>
+          <div class="col-12 section-title">Family, housing and green deductions (2026 reform, claimed on form T.D.59)</div>
+          <div class="col-4 col-md-2"><label class="form-label">1st child €</label><input class="form-control num" type="number" step="0.01" min="0" data-child="0"></div>
+          <div class="col-4 col-md-2"><label class="form-label">2nd child €</label><input class="form-control num" type="number" step="0.01" min="0" data-child="1"></div>
+          <div class="col-4 col-md-2"><label class="form-label">3rd+ child €</label><input class="form-control num" type="number" step="0.01" min="0" data-child="2"></div>
+          <div class="col-6 col-md-3"><label class="form-label">Housing cap €</label><input class="form-control num" type="number" step="0.01" min="0" name="housing_deduction_cap"></div>
+          <div class="col-6 col-md-3"><label class="form-label">Green cap €</label><input class="form-control num" type="number" step="0.01" min="0" name="green_deduction_cap"></div>
+          <div class="col-12 form-text mt-1">Leave at zero for years before 2026. Child amounts only pre-fill the employee form; payroll uses the amount each employee declares on T.D.59, and caps housing and green at these limits. Eligibility depends on family income, which the employee confirms on the form.</div>
           <div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" placeholder="Source of these figures, e.g. Tax Department announcement"></textarea></div>
           <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
             <div class="form-check me-auto d-none" id="confirmWrap"><input class="form-check-input" type="checkbox" id="pConfirm"><label class="form-check-label" for="pConfirm">I have checked the highlighted figures against the official figures for this year</label></div>
@@ -94,6 +101,7 @@ async function load(year) {
         if (f.type === 'checkbox') f.checked = !!p[f.name]; else f.value = p[f.name];
     }
     pForm.notes.value = p.notes || '';
+    pForm.querySelectorAll('[data-child]').forEach(f => { const v = (p.child_deduction || [])[+f.dataset.child]; f.value = v ?? ''; });
     renderBands(p.tax_bands);
     document.querySelectorAll('#pForm .is-invalid').forEach(x => x.classList.remove('is-invalid'));
     const v = p.verify || [];
@@ -109,6 +117,9 @@ pForm.addEventListener('submit', e => {
         const params = {};
         for (const f of pForm.elements) if (f.name) params[f.name] = f.type === 'checkbox' ? f.checked : f.value;
         params.tax_bands = readBands();
+        const child = [...pForm.querySelectorAll('[data-child]')].map(f => f.value.trim());
+        while (child.length && child[child.length - 1] === '') child.pop();
+        params.child_deduction = child.map(v => v === '' ? 0 : Number(v));
         params.verify = el('pConfirm').checked ? [] : (cur.params.verify || []);
         try { await apiFetch('/api/payroll-settings.php', { method: 'POST', body: { action: 'save_year', year: cur.year, params } }); showToast(`${cur.year} rates saved`); load(cur.year); }
         catch (err) { showToast(err.message, 'error'); }

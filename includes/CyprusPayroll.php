@@ -14,7 +14,8 @@
  *      months at the current salary + the 13th salary not yet paid.
  *   2. Deduct allowable contributions (SI, GESY, provident fund, life
  *      insurance; capped at contrib_cap_pct of income), the first-employment
- *      exemption (20% capped, or 50%) and other declared deductions.
+ *      exemption (20% capped, or 50%), other declared deductions and the 2026
+ *      reform deductions declared on form T.D.59 (children, housing, green).
  *   3. Annual tax from the bands. Tax due to date = annual tax × income to
  *      date / projected income. This period = tax due to date − tax withheld.
  *   Raises, bonuses, leavers and the 13th salary therefore true up by year end.
@@ -45,6 +46,30 @@ class CyprusPayroll
     }
 
     /** Fraction of the month the employee is employed (calendar days). */
+    /**
+     * 2026 reform deductions the employee has declared on form T.D.59. Only years whose
+     * parameters define them allow them (none before 2026); housing and green are capped.
+     */
+    public static function reformDeductions(array $emp, array $p): array
+    {
+        $allowed = !empty($p['child_deduction']) || !empty($p['housing_deduction_cap']) || !empty($p['green_deduction_cap']);
+        $children = $allowed ? max(0.0, (float)($emp['td59_children'] ?? 0)) : 0.0;
+        $housing  = min(max(0.0, (float)($emp['td59_housing'] ?? 0)), (float)($p['housing_deduction_cap'] ?? 0));
+        $green    = min(max(0.0, (float)($emp['td59_green'] ?? 0)), (float)($p['green_deduction_cap'] ?? 0));
+        return ['children' => self::r2($children), 'housing' => self::r2($housing), 'green' => self::r2($green),
+                'total' => self::r2($children + $housing + $green)];
+    }
+
+    /** Suggested child deduction for $n children, from the year's per-child amounts. */
+    public static function childDeduction(int $n, array $p): float
+    {
+        $amounts = array_values($p['child_deduction'] ?? []);
+        if (!$amounts || $n <= 0) return 0.0;
+        $sum = 0.0;
+        for ($i = 0; $i < $n; $i++) $sum += (float)($amounts[min($i, count($amounts) - 1)]);
+        return self::r2($sum);
+    }
+
     public static function monthFactor(array $emp, int $year, int $month): float
     {
         $first = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
@@ -158,7 +183,8 @@ class CyprusPayroll
         $projContribs = self::r2((float)$ytd['contribs'] + $contribs + $futureSi + $futureGesy + $futurePf + (float)($emp['life_insurance_annual'] ?? 0));
         $contribDeduction = self::r2(min($projContribs, max(0.0, $projected - $exemption) * $p['contrib_cap_pct'] / 100));
         $otherAnnual = (float)($emp['other_annual_deductions'] ?? 0);
-        $taxable = self::r2(max(0.0, $projected - $exemption - $contribDeduction - $otherAnnual));
+        $reform = self::reformDeductions($emp, $p);
+        $taxable = self::r2(max(0.0, $projected - $exemption - $contribDeduction - $otherAnnual - $reform['total']));
         $annualTax = self::bandTax($taxable, $p['tax_bands']);
         $taxToDate = $projected > 0 ? self::r2($annualTax * $toDate / $projected) : 0.0;
         $tax = self::r2(max(0.0, $taxToDate - (float)$ytd['tax']));
@@ -177,7 +203,9 @@ class CyprusPayroll
                 'future_months' => round($futureFactor, 4), 'thirteenth_pending' => $thirteenthPending,
                 'projected_annual_income' => $projected, 'exemption' => $exemption,
                 'projected_contributions' => $projContribs, 'contribution_deduction' => $contribDeduction,
-                'other_deductions' => self::r2($otherAnnual), 'taxable_annual' => $taxable,
+                'other_deductions' => self::r2($otherAnnual),
+                'child_deduction' => $reform['children'], 'housing_deduction' => $reform['housing'], 'green_deduction' => $reform['green'],
+                'taxable_annual' => $taxable,
                 'annual_tax' => $annualTax, 'tax_due_to_date' => $taxToDate,
                 'effective_rate' => $projected > 0 ? round($annualTax / $projected * 100, 2) : 0.0,
                 'si_ceiling_applied' => $gross > $ceiling,

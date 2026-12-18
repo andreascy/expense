@@ -159,6 +159,9 @@ function showCalc(emp) {
         ${c.exemption ? kv('First-employment exemption', '−' + fmt(c.exemption)) : ''}
         ${kv('Contributions deduction (max 1/5)', (c.contribution_deduction > 0 ? '−' : '') + fmt(c.contribution_deduction))}
         ${c.other_deductions ? kv('Other deductions', '−' + fmt(c.other_deductions)) : ''}
+        ${c.child_deduction ? kv('Child deduction (T.D.59)', '−' + fmt(c.child_deduction)) : ''}
+        ${c.housing_deduction ? kv('Housing loan interest / rent (T.D.59)', '−' + fmt(c.housing_deduction)) : ''}
+        ${c.green_deduction ? kv('Green upgrades (T.D.59)', '−' + fmt(c.green_deduction)) : ''}
         ${kv('Projected taxable income', fmt(c.taxable_annual), 'fw-600')}
         ${kv('Projected tax for the year', fmt(c.annual_tax))}${kv('Effective rate', (c.effective_rate ?? 0) + '%')}
         ${kv('Tax due up to this month', fmt(c.tax_due_to_date))}${kv('Withheld earlier this year', (c.ytd_tax > 0 ? '−' : '') + fmt(c.ytd_tax))}

@@ -16,7 +16,7 @@ $L = ledger();
 const PR_SETTINGS = ['PAYROLL_HOLIDAY_FUND' => '0', 'PAYROLL_EMPLOYER_SI_NO' => '', 'PAYROLL_EMPLOYER_TIC' => '', 'PAYROLL_PAY_DAY' => 'last'];
 const PCT_FIELDS = ['si_employee_pct', 'si_employer_pct', 'gesy_employee_pct', 'gesy_employer_pct', 'scf_employer_pct',
                     'redundancy_employer_pct', 'hrda_employer_pct', 'holiday_fund_employer_pct', 'contrib_cap_pct'];
-const AMT_FIELDS = ['si_monthly_ceiling', 'gesy_annual_cap', 'exemption_20_cap'];
+const AMT_FIELDS = ['si_monthly_ceiling', 'gesy_annual_cap', 'exemption_20_cap', 'housing_deduction_cap', 'green_deduction_cap'];
 
 function years(PDO $pdo): array
 {
@@ -37,6 +37,13 @@ function validate_params(array $p): array
         $out[$f] = round((float)$v, 2);
     }
     $out['thirteenth_separate_si_ceiling'] = !empty($p['thirteenth_separate_si_ceiling']);
+    $child = array_values((array)($p['child_deduction'] ?? []));
+    if (count($child) > 5) throw new UserError('Enter up to five child deduction amounts.');
+    foreach ($child as $i => $v) {
+        if (!is_numeric($v) || $v < 0) throw new UserError('Child deduction amounts must be zero or positive.');
+        $child[$i] = round((float)$v, 2);
+    }
+    $out['child_deduction'] = $child;
     $bands = $p['tax_bands'] ?? [];
     if (!is_array($bands) || count($bands) < 2) throw new UserError('Enter at least two income tax bands.');
     $clean = []; $prev = 0.0;
