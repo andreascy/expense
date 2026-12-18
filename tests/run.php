@@ -364,6 +364,7 @@ eq('annual gross two months', $an[0]['gross'], 6500);
 // Upgrading a version 1 database
 $old = freshDb();
 foreach (['td59_children', 'td59_housing', 'td59_green'] as $c) $old->exec("ALTER TABLE pr_employees DROP COLUMN $c");
+$old->exec("DELETE FROM acc_tax_codes WHERE code IN ('S3','P3')");
 $v1 = defaultPayrollParams(2026);
 unset($v1['child_deduction'], $v1['housing_deduction_cap'], $v1['green_deduction_cap']);
 $v1['si_monthly_ceiling'] = 5551.0; $v1['verify'] = ['si_monthly_ceiling'];
@@ -376,8 +377,10 @@ eq('upgrade adds T.D.59 columns', in_array('td59_housing', $cols, true), true);
 $up = json_decode($old->query('SELECT params_json FROM pr_years WHERE year = 2026')->fetchColumn(), true);
 eq('upgrade corrects 2026 ceiling', $up['si_monthly_ceiling'], 5742);
 eq('upgrade clears the flag', $up['verify'], []);
+eq('upgrade adds 3% VAT codes', (int)$old->query("SELECT COUNT(*) FROM acc_tax_codes WHERE code IN ('S3','P3')")->fetchColumn(), 2);
 eq('upgrade adds housing cap', $up['housing_deduction_cap'], 2000);
 eq('upgrade adds 2027', (int)$old->query('SELECT COUNT(*) FROM pr_years WHERE year = 2027')->fetchColumn(), 1);
+eq('fresh database has 3% VAT', (int)freshDb()->query("SELECT COUNT(*) FROM acc_tax_codes WHERE code IN ('S3','P3')")->fetchColumn(), 2);
 $old2 = freshDb();
 $v1['si_monthly_ceiling'] = 5600.0;
 $old2->prepare('UPDATE pr_years SET params_json = ? WHERE year = 2026')->execute([json_encode($v1)]);

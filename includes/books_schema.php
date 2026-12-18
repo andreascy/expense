@@ -4,7 +4,7 @@
  * Runs once per schema version (tracked with PRAGMA user_version).
  */
 
-const BOOKS_SCHEMA_VERSION = 2;
+const BOOKS_SCHEMA_VERSION = 3;
 
 function initBooksSchema(PDO $pdo): void
 {
@@ -275,6 +275,16 @@ function migrateBooksSchema(PDO $pdo, int $from): void
             $pdo->prepare('UPDATE pr_years SET params_json = ? WHERE year = 2026')->execute([json_encode($p)]);
         }
     }
+    if ($from >= 1 && $from < 3) {
+        // Versions 1-2 had no 3% super-reduced rate (books, newspapers and similar)
+        $has = $pdo->prepare('SELECT COUNT(*) FROM acc_tax_codes WHERE code = ?');
+        $add = $pdo->prepare("INSERT INTO acc_tax_codes (code, name, rate, direction, vat_type, sort_order)
+                              SELECT ?, ?, 3, ?, 'standard', COALESCE((SELECT sort_order FROM acc_tax_codes WHERE code = ?), 0)");
+        foreach ([['S3', 'Super-reduced rate 3%', 'sales', 'S5'], ['P3', 'Purchases 3%', 'purchases', 'P5']] as [$code, $name, $dir, $after]) {
+            $has->execute([$code]);
+            if (!(int)$has->fetchColumn()) $add->execute([$code, $name, $dir, $after]);
+        }
+    }
 }
 
 /** A Cyprus SME chart of accounts. system_key marks accounts used by automatic postings. */
@@ -383,6 +393,7 @@ function seedTaxCodes(PDO $pdo): void
         ['S19', 'Standard rate 19%',                      19, 'sales', 'standard'],
         ['S9',  'Reduced rate 9%',                         9, 'sales', 'standard'],
         ['S5',  'Reduced rate 5%',                         5, 'sales', 'standard'],
+        ['S3',  'Super-reduced rate 3%',                   3, 'sales', 'standard'],
         ['Z0',  'Zero-rated 0%',                           0, 'sales', 'zero'],
         ['EXP', 'Export outside the EU 0%',                0, 'sales', 'export'],
         ['EUG', 'EU supply of goods 0%',                   0, 'sales', 'eu_goods'],
@@ -392,6 +403,7 @@ function seedTaxCodes(PDO $pdo): void
         ['P19', 'Purchases 19%',                          19, 'purchases', 'standard'],
         ['P9',  'Purchases 9%',                            9, 'purchases', 'standard'],
         ['P5',  'Purchases 5%',                            5, 'purchases', 'standard'],
+        ['P3',  'Purchases 3%',                            3, 'purchases', 'standard'],
         ['PZ',  'Zero-rated / exempt purchases',           0, 'purchases', 'zero'],
         ['RCG', 'EU acquisition of goods (reverse charge 19%)', 19, 'purchases', 'rc_eu_goods'],
         ['RCS', 'Services from abroad (reverse charge 19%)',    19, 'purchases', 'rc_eu_services'],
